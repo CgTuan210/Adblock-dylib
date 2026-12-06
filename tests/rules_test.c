@@ -10,6 +10,6 @@ int main(void) {
     assert(!ab_matches("example.com", ""));
     assert(!ab_matches("example.com", NULL));
     assert(!ab_matches("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com", "example.com"));
-    puts("32 rule cases passed");
+    printf("%zu rule cases passed\n", sizeof blocked / sizeof blocked[0] + sizeof allowed / sizeof allowed[0] + 4);
     return 0;
 }
