@@ -1,6 +1,9 @@
 #import <Foundation/Foundation.h>
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
+#import <dispatch/dispatch.h>
+#import "../src/AdBlock.m"
 
 @interface ABTestClient : NSObject <NSURLProtocolClient>
 @property(nonatomic) NSUInteger failures;
@@ -27,7 +30,9 @@ int main(void) {
         assert(NSURLSessionConfiguration.defaultSessionConfiguration.protocolClasses.firstObject == cls);
         assert(NSURLSessionConfiguration.ephemeralSessionConfiguration.protocolClasses.firstObject == cls);
         NSURLSessionConfiguration *background = [NSURLSessionConfiguration backgroundSessionConfigurationWithIdentifier:@"org.adblock.test"];
-        assert(![background.protocolClasses containsObject:cls]);
+        NSArray *backgroundClasses = [background.protocolClasses copy];
+        assert(ABConfigure(background) == background);
+        assert(backgroundClasses == background.protocolClasses || [backgroundClasses isEqual:background.protocolClasses]);
         NSURLRequest *blocked = request(@"https://pagead2.googlesyndication.com/test");
         assert([cls canInitWithRequest:blocked]);
         assert(![cls canInitWithRequest:request(@"https://example.com/doubleclick.net")]);
@@ -41,7 +46,44 @@ int main(void) {
         assert(client.failures == 1);
         assert([client.error.domain isEqualToString:NSURLErrorDomain]);
         assert(client.error.code == NSURLErrorResourceUnavailable);
-        puts("13 Foundation assertions passed (no live ad requests)");
+        // Test configuration precedence and malformed values without modifying production settings.
+        assert(ABReadRules(@[@"example.com", @123, @"bad..example.com"]).count == 1);
+        assert(ABReadRules(@"example.com").count == 0);
+        ABBlockHosts = ABReadRules(@[@"example.com", @"ab-test.invalid"]);
+        ABAllowHosts = ABReadRules(@[@"api.example.com", @"doubleclick.net"]);
+        assert(ABShouldBlock([NSURL URLWithString:@"https://ads.example.com/"]));
+        assert(!ABShouldBlock([NSURL URLWithString:@"https://api.example.com/"]));
+        assert(!ABShouldBlock([NSURL URLWithString:@"https://doubleclick.net/"]));
+        ABEnabled = NO;
+        assert(!ABShouldBlock([NSURL URLWithString:@"https://ab-test.invalid/"]));
+        ABEnabled = YES;
+
+        NSURLSessionConfiguration *config = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+        config.protocolClasses = @[[NSURLProtocol class]];
+        ABConfigure(config);
+        assert(config.protocolClasses.firstObject == cls);
+        assert([config.protocolClasses containsObject:[NSURLProtocol class]]);
+        ABConfigure(config);
+        assert(config.protocolClasses.count == 2);
+
+        // Reserved .invalid name; no live ad server or valid remote endpoint is used.
+        NSURLSessionConfiguration *sessionConfig = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+        sessionConfig.timeoutIntervalForRequest = 3;
+        NSURLSession *session = [NSURLSession sessionWithConfiguration:sessionConfig];
+        dispatch_semaphore_t completed = dispatch_semaphore_create(0);
+        __block NSError *sessionError = nil;
+        NSURLSessionDataTask *task = [session dataTaskWithURL:[NSURL URLWithString:@"https://ab-test.invalid/"]
+            completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+                (void)data; (void)response;
+                sessionError = error;
+                dispatch_semaphore_signal(completed);
+            }];
+        [task resume];
+        assert(dispatch_semaphore_wait(completed, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) == 0);
+        assert([sessionError.domain isEqualToString:NSURLErrorDomain]);
+        assert(sessionError.code == NSURLErrorResourceUnavailable);
+        [session finishTasksAndInvalidate];
+        puts("Foundation configuration, callback and URLSession tests passed");
     }
     return 0;
 }
