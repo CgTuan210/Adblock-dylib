@@ -41,9 +41,11 @@ int main(void) {
         assert([[cls canonicalRequestForRequest:blocked] isEqual:blocked]);
         ABTestClient *client = [ABTestClient new];
         NSURLProtocol *protocol = [[cls alloc] initWithRequest:blocked cachedResponse:nil client:client];
+        unsigned long long beforeBlocked = atomic_load(&ABBlocked);
         [protocol startLoading];
         [protocol stopLoading];
         assert(client.failures == 1);
+        assert(atomic_load(&ABBlocked) == beforeBlocked + 1);
         assert([client.error.domain isEqualToString:NSURLErrorDomain]);
         assert(client.error.code == NSURLErrorResourceUnavailable);
         // Test configuration precedence and malformed values without modifying production settings.
@@ -57,6 +59,13 @@ int main(void) {
         ABEnabled = NO;
         assert(!ABShouldBlock([NSURL URLWithString:@"https://ab-test.invalid/"]));
         ABEnabled = YES;
+        ABObserveOnly = YES;
+        unsigned long long checksBefore = atomic_load(&ABChecks);
+        unsigned long long matchesBefore = atomic_load(&ABMatches);
+        assert(![cls canInitWithRequest:request(@"https://ab-test.invalid/")]);
+        assert(atomic_load(&ABChecks) == checksBefore + 1);
+        assert(atomic_load(&ABMatches) == matchesBefore + 1);
+        ABObserveOnly = NO;
 
         NSURLSessionConfiguration *config = NSURLSessionConfiguration.ephemeralSessionConfiguration;
         config.protocolClasses = @[[NSURLProtocol class]];
@@ -66,10 +75,28 @@ int main(void) {
         ABConfigure(config);
         assert(config.protocolClasses.count == 2);
 
+        NSURLSessionConfiguration *overwritten = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+        overwritten.protocolClasses = @[];
+        unsigned long long repairsBefore = atomic_load(&ABSessionRepairs);
+        NSURLSessionConfiguration *repaired = ABSessionConfig(overwritten);
+        assert(repaired != overwritten);
+        assert(overwritten.protocolClasses.count == 0);
+        assert(repaired.protocolClasses.firstObject == cls);
+        assert(ABSessionConfig(repaired) == repaired);
+        assert(atomic_load(&ABSessionRepairs) == repairsBefore + 1);
+        assert(ABSessionConfig(background) == background);
+        NSURLSession *delegateSession = [NSURLSession sessionWithConfiguration:overwritten delegate:nil delegateQueue:nil];
+        assert(delegateSession.configuration.protocolClasses.firstObject == cls);
+        assert(overwritten.protocolClasses.count == 0);
+        [delegateSession finishTasksAndInvalidate];
+
         // Reserved .invalid name; no live ad server or valid remote endpoint is used.
         NSURLSessionConfiguration *sessionConfig = NSURLSessionConfiguration.ephemeralSessionConfiguration;
         sessionConfig.timeoutIntervalForRequest = 3;
+        sessionConfig.protocolClasses = @[];
         NSURLSession *session = [NSURLSession sessionWithConfiguration:sessionConfig];
+        assert(sessionConfig.protocolClasses.count == 0);
+        assert(session.configuration.protocolClasses.firstObject == cls);
         dispatch_semaphore_t completed = dispatch_semaphore_create(0);
         __block NSError *sessionError = nil;
         NSURLSessionDataTask *task = [session dataTaskWithURL:[NSURL URLWithString:@"https://ab-test.invalid/"]
