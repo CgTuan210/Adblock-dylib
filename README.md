@@ -31,3 +31,6 @@ Add this repository in Codemagic, choose YAML workflow `adblock-ios`, and start 
 - https://docs.codemagic.io/yaml/yaml/
 - https://developer.apple.com/xcode/system-requirements
 - https://github.com/AdguardTeam/AdGuardSDNSFilter (reference, no wholesale filter import)
+
+## Build quality gate
+Every feature must pass the complete Codemagic workflow at its exact commit before merge. See AGENTS.md. Enable a Codemagic webhook and configure the actual Codemagic status check as required in GitHub branch protection after its first successful report. The workflow runs on main pushes and PRs targeting main. The validator reads the thin Mach-O header and load commands directly (Apple mach-o/loader.h and mach/machine.h); otool/vtool are diagnostic only, not text-format assertions. Local synthetic fixtures do not replace an Apple SDK build. Failed checks must be fixed, not skipped.
