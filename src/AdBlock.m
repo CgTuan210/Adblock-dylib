@@ -31,12 +31,14 @@ static BOOL ABShouldBlock(NSURL *url) {
     if (![scheme isEqualToString:@"http"] && ![scheme isEqualToString:@"https"]) return NO;
     NSString *host = url.host;
     const char *raw = host.UTF8String;
-    if (!raw || strlen(raw) != [host lengthOfBytesUsingEncoding:NSUTF8StringEncoding] || !ab_domain_length(raw)) return NO;
+    if (!raw || strlen(raw) != [host lengthOfBytesUsingEncoding:NSUTF8StringEncoding]) return NO;
+    size_t hostLength = ab_domain_length(raw);
+    if (!hostLength) return NO;
     for (NSString *rule in ABAllowHosts)
-        if (ab_matches(raw, rule.UTF8String)) return NO;
+        if (ab_matches_validated(raw, hostLength, rule.UTF8String)) return NO;
     for (NSString *rule in ABBlockHosts)
-        if (ab_matches(raw, rule.UTF8String)) return YES;
-    return ab_default_block(raw);
+        if (ab_matches_validated(raw, hostLength, rule.UTF8String)) return YES;
+    return ab_default_block_validated(raw, hostLength);
 }
 
 @interface ABV01AdURLProtocol : NSURLProtocol
