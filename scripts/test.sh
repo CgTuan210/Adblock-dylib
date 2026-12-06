@@ -2,9 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
-bash -n scripts/build.sh scripts/test.sh
+bash -n scripts/build.sh
 bash -n scripts/test.sh
-python3 tests/test_verify_macho.py
+python3 -m unittest discover -s tests -p 'test_*.py'
 cc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -g -Isrc tests/rules_test.c -o build/rules-sanitized
 ./build/rules-sanitized
 cc -std=c11 -Wall -Wextra -Werror -pedantic -O2 -Isrc tests/rules_test.c -o build/rules-optimized
