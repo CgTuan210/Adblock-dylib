@@ -36,7 +36,7 @@ static inline bool ab_matches(const char *host, const char *rule) {
     return ab_matches_validated(host, ab_domain_length(host), rule);
 }
 static inline bool ab_default_block_validated(const char *host, size_t h) {
-    static const char *const rules[] = {"doubleclick.net", "googlesyndication.com", "googleadservices.com", "unityads.unity3d.com", "ads.unity3d.com", "a.applovin.com"};
+    static const char *const rules[] = {"doubleclick.net", "googlesyndication.com", "googleadservices.com", "unityads.unity3d.com", "ads.unity3d.com", "a.applovin.com", "ads.api.vungle.com", "ads.inmobi.com"};
     for (size_t i = 0; i < sizeof rules / sizeof rules[0]; ++i)
         if (ab_matches_validated(host, h, rules[i])) return true;
     return false;
