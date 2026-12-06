@@ -1,0 +1,16 @@
+workflows:
+  adblock-ios:
+    name: AdBlock iOS ARM64
+    instance_type: mac_mini_m2
+    max_build_duration: 20
+    environment:
+      xcode: 26.0
+    scripts:
+      - name: Run regression and Foundation tests
+        script: bash scripts/test.sh
+      - name: Build and inspect iOS dylib
+        script: bash scripts/build.sh
+    artifacts:
+      - build/AdBlock.dylib
+      - build/AdBlock.dylib.sha256
+      - build/inspection.txt
